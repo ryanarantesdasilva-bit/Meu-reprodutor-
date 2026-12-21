@@ -387,6 +387,22 @@
   .nform input{flex:1;min-width:0;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--ink);color:var(--text);font:inherit}
   .nform input::placeholder{color:var(--muted)}
   @media (prefers-reduced-motion:reduce){.mini,.selbar{transition:none}.sheet-card{animation:none}}
+
+  .disc .label{background-size:cover;background-position:center}
+  .disc .label.has-cover span{display:none}
+  .disc .label.has-cover::after{box-shadow:0 0 0 3px rgba(0,0,0,.35)}
+
+  .art{
+    --size:min(66vw,270px);display:none;width:var(--size);height:var(--size);margin:6px auto 22px;
+    border-radius:26px;background:var(--ink) center/cover no-repeat;
+    box-shadow:0 0 0 1px var(--line),0 24px 50px rgba(0,0,0,.55),0 0 70px rgba(var(--accent-rgb),.2);
+    transform:scale(.93);transition:transform .45s cubic-bezier(.2,.9,.3,1);
+  }
+  .art.playing{transform:scale(1)}
+  .player.has-art .art{display:block}
+  .player.has-art .disc{display:none}
+  .mdisc{background-size:cover;background-position:center}
+  @media (prefers-reduced-motion:reduce){.art{transition:none}}
 </style>
 </head>
 <body>
@@ -422,6 +438,7 @@
   </div>
 
   <section class="player" aria-label="Tocando agora">
+    <div class="art" id="art" aria-hidden="true"></div>
     <div class="disc" id="disc" aria-hidden="true">
       <div class="label"><span id="discLetter">♪</span></div>
     </div>
@@ -551,6 +568,8 @@
   var queuePl = null;       // playlist de onde a fila de reprodução sai
   var selectMode = false, selTarget = null, selected = {};
   var playerVisible = true;
+  var POSKEY = "playerOffline.pos", resume = null, lastPosSave = 0;
+  var sleepTimer = null, sleepAt = 0, sleepEnd = false;
 
   /* ---------- utilidades ---------- */
   function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
@@ -864,8 +883,13 @@
     }
     audio.src = t.url;
     currentId = id;
+    loadTags(t);
 
-    if (old && old !== t){ URL.revokeObjectURL(old.url); old.url = null; }
+    if (old && old !== t){
+      URL.revokeObjectURL(old.url); old.url = null;
+      if (old.tag && old.tag.cover) URL.revokeObjectURL(old.tag.cover);
+      old.tag = null; old.tagTried = false;
+    }
 
     seek.value = 0; setPct(seek);
     $("#tCur").textContent = "0:00";
@@ -984,7 +1008,8 @@
 
   function updateNow(){
     var cur = byId(currentId);
-    var title = cur ? cleanName(cur.name) : "Nenhuma música";
+    var tg = cur && cur.tag;
+    var title = cur ? ((tg && tg.title) || cleanName(cur.name)) : "Nenhuma música";
     $("#title").textContent = title;
     $("#discLetter").textContent = cur ? (title.charAt(0).toUpperCase() || "♪") : "♪";
 
@@ -997,6 +1022,7 @@
       sub = cur.file ? ((qp ? qp.name + " · " : "") + "Faixa " + pos + " de " + tot)
                      : "Escolha este arquivo de novo para tocar";
     } else sub = tracks.length + (tracks.length === 1 ? " música na lista" : " músicas na lista");
+    if (tg && tg.artist) sub = tg.artist + " · " + sub;
     $("#sub").textContent = sub;
 
     document.title = (cur && !audio.paused) ? (title + " · Reprodutor do Ry!") : "Reprodutor do Ry!";
@@ -1015,6 +1041,7 @@
     r.classList.toggle("one", repeat === "one");
     r.setAttribute("aria-label", "Repetir: " + (repeat === "off" ? "desligado" : repeat === "all" ? "lista" : "música"));
 
+    applyCover();
     updateMediaSession(cur, title);
     updateMini(cur, title, playing, sub);
   }
@@ -1104,7 +1131,8 @@
     if (!("mediaSession" in navigator) || !cur || !cur.file) return;
     try{
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: title, artist: "Meu celular", album: "Player offline"
+        title: title, artist: (cur.tag && cur.tag.artist) || "Meu celular", album: "Player offline",
+        artwork: (cur.tag && cur.tag.cover) ? [{src: cur.tag.cover, sizes: "512x512"}] : []
       });
       navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
     }catch(e){}
@@ -1117,6 +1145,8 @@
     set("pause", function(){ audio.pause(); });
     set("previoustrack", prev);
     set("nexttrack", function(){ next(false); });
+    set("seekbackward", function(d){ audio.currentTime = Math.max(0, audio.currentTime - ((d && d.seekOffset) || 10)); });
+    set("seekforward", function(d){ audio.currentTime = Math.min(audio.duration || 1e9, audio.currentTime + ((d && d.seekOffset) || 10)); });
     set("seekto", function(d){ if (d && typeof d.seekTime === "number") audio.currentTime = d.seekTime; });
   }
 
@@ -1200,6 +1230,11 @@
   });
 
   audio.addEventListener("timeupdate", function(){
+    var now = Date.now();
+    if (currentId && audio.currentTime > 0 && now - lastPosSave > 4000){
+      lastPosSave = now;
+      try{ localStorage.setItem(POSKEY, JSON.stringify({id: currentId, t: audio.currentTime})); }catch(e){}
+    }
     if (seeking || document.hidden) return;
     var d = audio.duration;
     $("#tCur").textContent = fmt(audio.currentTime);
@@ -1210,6 +1245,12 @@
     }
   });
   audio.addEventListener("loadedmetadata", function(){
+    if (resume){
+      if (resume.id === currentId && isFinite(audio.duration) && resume.t > 2 && resume.t < audio.duration - 3){
+        try{ audio.currentTime = resume.t; }catch(e){}
+      }
+      resume = null;
+    }
     $("#tDur").textContent = fmt(audio.duration);
     updatePosition();
   });
@@ -1217,7 +1258,10 @@
   audio.addEventListener("play", function(){ updateNow(); });
   audio.addEventListener("pause", function(){ updateNow(); });
   audio.addEventListener("playing", function(){ errorCount = 0; var c = byId(currentId); if (c && c.bad){ c.bad = false; render(); } updateNow(); updatePosition(); });
-  audio.addEventListener("ended", function(){ next(true); });
+  audio.addEventListener("ended", function(){
+    if (sleepEnd){ clearSleep(); toast("Timer: música pausada", 5000); return; }
+    next(true);
+  });
   audio.addEventListener("error", function(){
     if (!audio.getAttribute("src")) return;
     var cur = byId(currentId);
@@ -1256,6 +1300,138 @@
 
     giveUp(cur ? cur.id : null);
   });
+
+  /* ---------- capa, título e artista (etiquetas ID3 dos MP3) ---------- */
+  function id3Text(u, s, e){
+    var enc = u[s], b = u.subarray(s + 1, e), label = "windows-1252";
+    if (enc === 3) label = "utf-8";
+    else if (enc === 2) label = "utf-16be";
+    else if (enc === 1){
+      label = "utf-16le";
+      if (b[0] === 0xFE && b[1] === 0xFF){ label = "utf-16be"; b = b.subarray(2); }
+      else if (b[0] === 0xFF && b[1] === 0xFE){ b = b.subarray(2); }
+    }
+    try{ return new TextDecoder(label).decode(b).split("\u0000")[0].trim(); }catch(x){ return ""; }
+  }
+
+  function id3Cover(u, s, e){
+    var enc = u[s], p = s + 1, mime = "";
+    while (p < e && u[p] !== 0){ mime += String.fromCharCode(u[p]); p++; }
+    p += 2;                                   // fim do tipo + byte do tipo de imagem
+    if (enc === 1 || enc === 2){
+      while (p + 1 < e && !(u[p] === 0 && u[p + 1] === 0)) p += 2;
+      p += 2;
+    } else {
+      while (p < e && u[p] !== 0) p++;
+      p++;
+    }
+    if (p >= e) return null;
+    var data = u.slice(p, e);
+    var type = data[0] === 0x89 ? "image/png" : "image/jpeg";
+    return URL.createObjectURL(new Blob([data], {type: type}));
+  }
+
+  function parseId3(u, ver, flags){
+    var pos = 0, out = {title: "", artist: "", cover: ""};
+    var ss = function(i){ return ((u[i] & 127) << 21) | ((u[i+1] & 127) << 14) | ((u[i+2] & 127) << 7) | (u[i+3] & 127); };
+    var be = function(i){ return ((u[i] << 24) | (u[i+1] << 16) | (u[i+2] << 8) | u[i+3]) >>> 0; };
+    if (flags & 0x40) pos = ver === 4 ? ss(0) : be(0) + 4;
+    while (pos + 10 <= u.length){
+      if (u[pos] === 0) break;
+      var id = String.fromCharCode(u[pos], u[pos+1], u[pos+2], u[pos+3]);
+      var size = ver === 4 ? ss(pos + 4) : be(pos + 4);
+      var start = pos + 10, end = start + size;
+      if (size <= 0 || end > u.length) break;
+      if (id === "TIT2" && !out.title) out.title = id3Text(u, start, end);
+      else if (id === "TPE1" && !out.artist) out.artist = id3Text(u, start, end);
+      else if (id === "APIC" && !out.cover) out.cover = id3Cover(u, start, end) || "";
+      pos = end;
+    }
+    return (out.title || out.artist || out.cover) ? out : null;
+  }
+
+  /* M4A / MP4: título, artista e capa */
+  function mp4Kids(u, s, e){
+    var out = [], be = function(i){ return ((u[i] << 24) | (u[i+1] << 16) | (u[i+2] << 8) | u[i+3]) >>> 0; };
+    while (s + 8 <= e){
+      var sz = be(s), h = 8, ty = String.fromCharCode(u[s+4], u[s+5], u[s+6], u[s+7]);
+      if (sz === 1){ sz = be(s + 12); h = 16; }
+      if (sz < h || s + sz > e) break;
+      out.push({t: ty, s: s + h, e: s + sz});
+      s += sz;
+    }
+    return out;
+  }
+  function mp4Child(u, box, t){
+    var k = mp4Kids(u, box.s, box.e);
+    for (var i = 0; i < k.length; i++) if (k[i].t === t) return k[i];
+    return null;
+  }
+  function parseMoov(u){
+    var root = {s: 0, e: u.length};
+    var udta = mp4Child(u, root, "udta"); if (!udta) return null;
+    var meta = mp4Child(u, udta, "meta"); if (!meta) return null;
+    var ilst = mp4Child(u, {s: meta.s + 4, e: meta.e}, "ilst"); if (!ilst) return null;
+    var out = {title: "", artist: "", cover: ""};
+    mp4Kids(u, ilst.s, ilst.e).forEach(function(it){
+      var d = mp4Child(u, it, "data"); if (!d || d.e - d.s <= 8) return;
+      var flags = u[d.s + 3], payload = u.subarray(d.s + 8, d.e);
+      if (it.t === "\u00A9nam") out.title = new TextDecoder("utf-8").decode(payload).trim();
+      else if (it.t === "\u00A9ART" || it.t === "aART"){ if (!out.artist) out.artist = new TextDecoder("utf-8").decode(payload).trim(); }
+      else if (it.t === "covr" && !out.cover) out.cover = URL.createObjectURL(new Blob([payload.slice()], {type: flags === 14 ? "image/png" : "image/jpeg"}));
+    });
+    return (out.title || out.artist || out.cover) ? out : null;
+  }
+  function mp4Tags(file){
+    var find = function(off){
+      if (off + 8 > file.size) return Promise.resolve(null);
+      return file.slice(off, off + 16).arrayBuffer().then(function(b){
+        var v = new DataView(b), size = v.getUint32(0), hdr = 8;
+        var ty = String.fromCharCode.apply(null, new Uint8Array(b, 4, 4));
+        if (size === 1 && b.byteLength >= 16){ size = v.getUint32(8) * 4294967296 + v.getUint32(12); hdr = 16; }
+        else if (size === 0) size = file.size - off;
+        if (size < 8) return null;
+        if (ty === "moov") return {off: off, size: size, hdr: hdr};
+        return find(off + size);
+      });
+    };
+    return find(0).then(function(m){
+      if (!m || m.size > 16777216) return null;
+      return file.slice(m.off + m.hdr, m.off + m.size).arrayBuffer().then(function(buf){ return parseMoov(new Uint8Array(buf)); });
+    });
+  }
+
+  function readTags(file){
+    if (!file || !file.slice) return Promise.resolve(null);
+    return file.slice(0, 10).arrayBuffer().then(function(h){
+      var b = new Uint8Array(h);
+      if (b.length >= 8 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) return mp4Tags(file);
+      if (b.length < 10 || b[0] !== 0x49 || b[1] !== 0x44 || b[2] !== 0x33 || (b[3] !== 3 && b[3] !== 4)) return null;
+      var size = ((b[6] & 127) << 21) | ((b[7] & 127) << 14) | ((b[8] & 127) << 7) | (b[9] & 127);
+      return file.slice(10, 10 + Math.min(size, 12582912)).arrayBuffer().then(function(buf){
+        return parseId3(new Uint8Array(buf), b[3], b[5]);
+      });
+    });
+  }
+
+  function loadTags(t){
+    if (t.tagTried || !t.file) return;
+    t.tagTried = true;
+    readTags(t.file).then(function(tag){
+      if (!tag) return;
+      if (t.id !== currentId){ if (tag.cover) URL.revokeObjectURL(tag.cover); return; }
+      t.tag = tag; updateNow();
+    }).catch(function(){});
+  }
+
+  function applyCover(){
+    var cur = byId(currentId), url = cur && cur.tag && cur.tag.cover;
+    var art = $("#art"), pl = document.querySelector(".player");
+    art.style.backgroundImage = url ? 'url("' + url + '")' : "";
+    pl.classList.toggle("has-art", !!url);
+    art.classList.toggle("playing", !audio.paused && !audio.ended && !!audio.currentSrc);
+    $(".mdisc").style.backgroundImage = url ? 'url("' + url + '")' : "";
+  }
 
   /* ---------- playlists, folhas, seleção, mini-player ---------- */
   function renderPls(){
@@ -1373,6 +1549,8 @@
   function openTrackSheet(id){
     var t = byId(id); if (!t) return;
     var nodes = [];
+    var fv = favPl(), isFav = !!(fv && fv.ids.indexOf(id) !== -1);
+    nodes.push(sbtn(isFav ? "Tirar das favoritas" : "Favoritar", function(){ toggleFav(id); closeSheet(); render(); }, "", isFav ? "♥" : "♡"));
     nodes.push(sbtn("Adicionar à playlist", function(){ choosePlaylist([id]); }));
     var apl = plById(activePl);
     if (apl){
@@ -1406,11 +1584,65 @@
       }, "danger"));
     } else {
       nodes.push(sbtn("Adicionar pasta", function(){ closeSheet(); openFolder(); }));
+      var st = sbtn("Espaço usado pelas músicas", function(){}, "", "…");
+      var stSmall = st.querySelector("small");
+      if (navigator.storage && navigator.storage.estimate){
+        navigator.storage.estimate().then(function(e){ stSmall.textContent = fmtBig(e.usage || 0) + " de " + fmtBig(e.quota || 0); })
+          .catch(function(){ stSmall.textContent = ""; });
+      } else stSmall.textContent = "";
+      nodes.push(st);
       nodes.push(sbtn("Limpar lista", function(){ closeSheet(); clearAll(); }, "danger"));
     }
+    nodes.unshift(sbtn("Timer para dormir", openSleepSheet, "", sleepLabel()));
     openSheet(apl ? apl.name : "Lista", nodes);
   }
   $("#btnMore").addEventListener("click", openMoreSheet);
+
+  function fmtBig(b){
+    if (b < 1073741824) return Math.max(1, Math.round(b / 1048576)) + " MB";
+    return (b / 1073741824).toFixed(1).replace(".", ",") + " GB";
+  }
+
+  /* favoritas */
+  function favPl(){
+    for (var i = 0; i < playlists.length; i++) if (playlists[i].name.toLowerCase() === "favoritas") return playlists[i];
+    return null;
+  }
+  function toggleFav(id){
+    var p = favPl() || createPlaylist("Favoritas");
+    var i = p.ids.indexOf(id);
+    if (i === -1){ p.ids.push(id); toast("Adicionada às Favoritas"); }
+    else { p.ids.splice(i, 1); toast("Removida das Favoritas"); }
+    saveState();
+  }
+
+  /* timer para dormir */
+  function sleepLabel(){
+    if (sleepEnd) return "fim da música";
+    if (sleepAt) return "falta " + Math.max(1, Math.round((sleepAt - Date.now()) / 60000)) + " min";
+    return "desligado";
+  }
+  function clearSleep(){
+    clearTimeout(sleepTimer); sleepTimer = null; sleepAt = 0;
+    if (sleepEnd){ sleepEnd = false; audio.loop = (repeat === "one"); }
+  }
+  function setSleep(min){
+    clearSleep();
+    sleepAt = Date.now() + min * 60000;
+    sleepTimer = setTimeout(function(){ clearSleep(); audio.pause(); toast("Timer: música pausada", 5000); }, min * 60000);
+    toast("Vou pausar em " + min + " min");
+  }
+  function openSleepSheet(){
+    var nodes = [];
+    [15, 30, 45, 60, 90].forEach(function(m){
+      nodes.push(sbtn(m + " minutos", function(){ closeSheet(); setSleep(m); }));
+    });
+    nodes.push(sbtn("Até o fim da música", function(){
+      closeSheet(); clearSleep(); sleepEnd = true; audio.loop = false; toast("Vou pausar no fim desta música");
+    }));
+    if (sleepAt || sleepEnd) nodes.push(sbtn("Desligar timer", function(){ closeSheet(); clearSleep(); toast("Timer desligado"); }, "danger"));
+    openSheet("Timer para dormir", nodes);
+  }
 
   /* seleção de várias músicas */
   function enterSelect(target){
@@ -1491,6 +1723,11 @@
   /* ---------- PWA (offline) ---------- */
   function setupPWA(){
     if ("serviceWorker" in navigator && location.protocol !== "file:"){
+      var had = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener("controllerchange", function(){
+        if (had) toast("App atualizado. Feche e abra de novo para ver as novidades.", 9000);
+        had = true;
+      });
       navigator.serviceWorker.register("./sw.js", {updateViaCache: "none"}).catch(function(){});
     }
   }
@@ -1533,6 +1770,7 @@
   else { cover.addEventListener("click", hideCover); setTimeout(hideCover, 1600); }
 
   loadState();
+  try{ resume = JSON.parse(localStorage.getItem(POSKEY) || "null"); }catch(e){}
   applyTheme(theme);
   setPct(seek);
   render();
