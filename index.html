@@ -403,9 +403,72 @@
   .player.has-art .disc{display:none}
   .mdisc{background-size:cover;background-position:center}
   @media (prefers-reduced-motion:reduce){.art{transition:none}}
+
+  .idx.has-th{background-size:cover;background-position:center;box-shadow:0 0 0 1px rgba(255,255,255,.07)}
+
+  /* Fundo com foto */
+  #bg{position:fixed;inset:0;z-index:-1;background:center/cover no-repeat;transform:scale(1.06);
+      filter:blur(var(--bgblur,0px));display:none}
+  #bg::after{content:"";position:absolute;inset:0;background:var(--ink);opacity:var(--bgdim,.55)}
+  body.has-bg #bg{display:block}
+  .sw.photo{position:relative}
+  .sw.photo::before{background:var(--line)}
+  .sw.photo svg{position:absolute;inset:11px;width:auto;height:auto;color:var(--text)}
+  .sw.photo.on{border-color:var(--accent)}
+  .slrow{padding:8px 12px 2px}
+  .slrow label{display:flex;justify-content:space-between;font-size:.92rem;margin-bottom:2px}
+  .slrow label small{color:var(--muted)}
+  @supports (background:color-mix(in srgb,red 50%,transparent)){
+    body.has-bg .player,body.has-bg section[aria-label="Lista de músicas"],body.has-bg .themes,body.has-bg .pill{
+      background:color-mix(in srgb,var(--panel) 66%,transparent);
+      -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+    }
+  }
+
+  /* ---------- Visual limpo e compacto ---------- */
+  .app{gap:12px}
+  body .player,body.has-bg .player{
+    background:none;border:0;box-shadow:none;border-radius:0;overflow:visible;
+    -webkit-backdrop-filter:none;backdrop-filter:none;padding:2px 4px 0;
+  }
+  .player::before{opacity:.55;top:-40px}
+  body.has-bg .player{text-shadow:0 1px 8px rgba(0,0,0,.5)}
+  .player .disc{--size:min(50vw,205px);margin:0 auto 14px;box-shadow:0 14px 34px rgba(0,0,0,.5),0 0 50px rgba(var(--accent-rgb),.14)}
+  .art{--size:min(56vw,230px);margin:0 auto 14px}
+  .player .title{font-size:1.12rem!important}
+  .sub{margin-top:3px;font-size:.86rem}
+  .progress{margin-top:10px}
+  .controls{margin-top:0}
+  .ctl{width:48px;height:48px}
+  .ctl svg{width:26px;height:26px}
+  .main{width:66px;height:66px}
+  .main svg{width:32px;height:32px}
+  .ctl.main{box-shadow:0 0 0 5px rgba(var(--accent-rgb),.14),0 10px 22px rgba(var(--accent-rgb),.28)}
+  .volume{margin-top:0}
+  .themes{margin:-2px 0 0}
+
+  /* Cores recolhidas: um botão só, abre as opções ao tocar */
+  header{position:relative}
+  h1{font-size:1.02rem;line-height:1.15}
+  .brand{gap:8px}
+  .mark{width:30px;height:30px}
+  header{gap:8px}
+  .pill{padding:8px 12px 8px 9px;font-size:.86rem}
+  body .themes,body.has-bg .themes{
+    position:static;flex:none;margin:0;padding:0;width:auto;border:0;background:none;
+    -webkit-backdrop-filter:none;backdrop-filter:none;display:block;
+  }
+  .sw.cur{--c:var(--accent);border-color:var(--accent)}
+  .themes .opts{
+    display:none;position:absolute;right:0;top:calc(100% + 8px);z-index:12;
+    align-items:center;gap:4px;padding:4px 8px;border-radius:999px;
+    background:var(--panel);border:1px solid var(--line);box-shadow:0 14px 34px rgba(0,0,0,.55);
+  }
+  .themes.open .opts{display:flex}
 </style>
 </head>
 <body>
+<div id="bg" aria-hidden="true"></div>
 <div class="app">
 
   <header>
@@ -418,19 +481,22 @@
       </svg>
       <h1>Reprodutor do Ry!</h1>
     </div>
+    <div class="themes" id="themes" role="group" aria-label="Cor do app">
+      <button type="button" class="sw cur" id="btnTheme" aria-label="Escolher cor do app" aria-expanded="false"></button>
+      <div class="opts" id="themeOpts">
+      <button type="button" class="sw on" data-theme="ambar" style="--c:#ffb454" aria-label="Âmbar" aria-pressed="true"></button>
+      <button type="button" class="sw" data-theme="violeta" style="--c:#a78bfa" aria-label="Violeta" aria-pressed="false"></button>
+      <button type="button" class="sw" data-theme="menta" style="--c:#3ddc97" aria-label="Menta" aria-pressed="false"></button>
+      <button type="button" class="sw" data-theme="rosa" style="--c:#ff6fa8" aria-label="Rosa" aria-pressed="false"></button>
+      <button type="button" class="sw" data-theme="azul" style="--c:#4cc3ff" aria-label="Azul" aria-pressed="false"></button>
+      <button type="button" class="sw photo" id="btnBg" aria-label="Fundo com foto"><svg viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5l3.5-4.5z"/></svg></button>
+      </div>
+    </div>
     <button class="pill" id="btnAdd" type="button">
       <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
       Adicionar
     </button>
   </header>
-
-  <div class="themes" id="themes" role="group" aria-label="Cor do app">
-    <button type="button" class="sw on" data-theme="ambar" style="--c:#ffb454" aria-label="Âmbar" aria-pressed="true"></button>
-    <button type="button" class="sw" data-theme="violeta" style="--c:#a78bfa" aria-label="Violeta" aria-pressed="false"></button>
-    <button type="button" class="sw" data-theme="menta" style="--c:#3ddc97" aria-label="Menta" aria-pressed="false"></button>
-    <button type="button" class="sw" data-theme="rosa" style="--c:#ff6fa8" aria-label="Rosa" aria-pressed="false"></button>
-    <button type="button" class="sw" data-theme="azul" style="--c:#4cc3ff" aria-label="Azul" aria-pressed="false"></button>
-  </div>
 
   <div class="banner" id="banner" role="status">
     <span id="bannerText"></span>
@@ -500,15 +566,11 @@
     <ul id="list"></ul>
   </section>
 
-  <p class="foot">
-    As músicas ficam salvas dentro deste app, só neste aparelho, e nada é enviado para a internet.
-    Remover uma música da lista apaga também a cópia salva.
-    Se você limpar os dados do navegador, será preciso escolher as músicas de novo.
-  </p>
 </div>
 
 <input type="file" id="file" multiple class="hidden">
 <input type="file" id="folder" webkitdirectory multiple class="hidden">
+<input type="file" id="bgFile" accept="image/*" class="hidden">
 <audio id="audio" preload="metadata"></audio>
 
 <div class="mini" id="mini" role="region" aria-label="Controles rápidos">
@@ -568,6 +630,8 @@
   var queuePl = null;       // playlist de onde a fila de reprodução sai
   var selectMode = false, selTarget = null, selected = {};
   var playerVisible = true;
+  var bgState = {on: false, dim: 55, blur: 0}, bgUrl = "";
+  var thumbs = {}, thumbObs = null, thumbQ = [], thumbBusy = 0;
   var POSKEY = "playerOffline.pos", resume = null, lastPosSave = 0;
   var sleepTimer = null, sleepAt = 0, sleepEnd = false;
 
@@ -694,8 +758,13 @@
   var dbp = null;
   function db(){
     if (!dbp) dbp = new Promise(function(res, rej){
-      var r = indexedDB.open("ryPlayer", 1);
-      r.onupgradeneeded = function(){ r.result.createObjectStore("files"); };
+      var r = indexedDB.open("ryPlayer", 3);
+      r.onupgradeneeded = function(){
+        var d = r.result;
+        if (!d.objectStoreNames.contains("files")) d.createObjectStore("files");
+        if (!d.objectStoreNames.contains("thumbs")) d.createObjectStore("thumbs");
+        if (!d.objectStoreNames.contains("prefs")) d.createObjectStore("prefs");
+      };
       r.onsuccess = function(){ res(r.result); };
       r.onerror = function(){ rej(r.error); };
     });
@@ -789,7 +858,8 @@
         theme: theme,
         playlists: playlists,
         activePl: activePl,
-        queuePl: queuePl
+        queuePl: queuePl,
+        bg: bgState
       }));
     }catch(e){}
   }
@@ -807,6 +877,11 @@
         .map(function(p){ return {id:p.id, name:String(p.name || "Playlist"), ids:p.ids.slice()}; });
       activePl = plById(s.activePl) ? s.activePl : null;
       queuePl = plById(s.queuePl) ? s.queuePl : null;
+      if (s.bg && typeof s.bg === "object"){
+        bgState.on = !!s.bg.on;
+        bgState.dim = Math.min(90, Math.max(0, +s.bg.dim || 0));
+        bgState.blur = Math.min(24, Math.max(0, +s.bg.blur || 0));
+      }
       shuffle = !!s.shuffle;
       repeat = (s.repeat === "all" || s.repeat === "one") ? s.repeat : "off";
       if (typeof s.volume === "number") audio.volume = Math.min(1, Math.max(0, s.volume));
@@ -980,7 +1055,7 @@
       seek.value = 0; setPct(seek);
       $("#tCur").textContent = "0:00"; $("#tDur").textContent = "0:00";
     }
-    fdel(id);
+    fdel(id); thumbDel(id); delete thumbs[id];
     playlists.forEach(function(p){ p.ids = p.ids.filter(function(x){ return x !== id; }); });
     tracks = tracks.filter(function(x){ return x.id !== id; });
     history = history.filter(function(h){ return h !== id; });
@@ -994,7 +1069,7 @@
     audio.pause();
     audio.removeAttribute("src");
     audio.load();
-    fclear();
+    fclear(); thumbClear(); thumbs = {};
     tracks = []; currentId = null; history = [];
     playlists.forEach(function(p){ p.ids = []; });
     seek.value = 0; setPct(seek);
@@ -1051,6 +1126,7 @@
   function render(){
     var ul = $("#list");
     ul.textContent = "";
+    if (thumbObs) thumbObs.disconnect();
     var vt = viewTracks(), apl = plById(activePl);
     var pending = tracks.filter(function(t){ return !t.file; }).length;
 
@@ -1089,11 +1165,12 @@
       idx.className = "idx";
       if (t.id === currentId && !selectMode) idx.innerHTML = '<i class="eq"><b></b><b></b><b></b></i>';
       else idx.textContent = (cleanName(t.name).replace(/^[^\p{L}\p{N}]+/u, "").charAt(0) || "♪").toUpperCase();
+      if (!(t.id === currentId && !selectMode)) setAvatar(idx, t.id);
 
       var meta = document.createElement("span"); meta.className = "meta";
       var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = cleanName(t.name);
       var info = document.createElement("span"); info.className = "info";
-      info.textContent = !t.file ? "Escolha de novo para tocar" : t.bad ? "Formato não suportado. Toque para tentar de novo" : fmtSize(t.size);
+      info.textContent = infoText(t);
       meta.appendChild(nm); meta.appendChild(info);
 
       row.appendChild(idx); row.appendChild(meta);
@@ -1109,6 +1186,7 @@
         li.appendChild(rm);
       }
       frag.appendChild(li);
+      if (thumbObs && thumbs[t.id] === undefined) thumbObs.observe(li);
     });
     ul.appendChild(frag);
     renderPls();
@@ -1433,6 +1511,198 @@
     $(".mdisc").style.backgroundImage = url ? 'url("' + url + '")' : "";
   }
 
+  /* ---------- miniaturas das capas na lista ---------- */
+  function txs(store, mode, fn){
+    return db().then(function(d){
+      return new Promise(function(res, rej){
+        var t = d.transaction(store, mode), out = fn(t.objectStore(store));
+        t.oncomplete = function(){ res(out && out.result); };
+        t.onerror = t.onabort = function(){ rej(t.error); };
+      });
+    });
+  }
+  function thumbGet(id){ return window.indexedDB ? txs("thumbs", "readonly", function(s){ return s.get(id); }).catch(function(){ return null; }) : Promise.resolve(null); }
+  function thumbPut(id, rec){ if (window.indexedDB) txs("thumbs", "readwrite", function(s){ return s.put(rec, id); }).catch(function(){}); }
+  function thumbDel(id){ if (window.indexedDB) txs("thumbs", "readwrite", function(s){ return s.delete(id); }).catch(function(){}); }
+  function thumbClear(){ if (window.indexedDB) txs("thumbs", "readwrite", function(s){ return s.clear(); }).catch(function(){}); }
+
+  function infoText(t){
+    if (!t.file) return "Escolha de novo para tocar";
+    if (t.bad) return "Formato não suportado. Toque para tentar de novo";
+    var a = thumbs[t.id] && thumbs[t.id].artist;
+    return a ? (a + " · " + fmtSize(t.size)) : fmtSize(t.size);
+  }
+
+  function setAvatar(el, id){
+    var th = thumbs[id];
+    if (th && th.url){
+      el.style.backgroundImage = 'url("' + th.url + '")';
+      el.classList.add("has-th");
+      el.textContent = "";
+    }
+  }
+
+  function refreshRow(id){
+    var li = document.querySelector('#list .item[data-id="' + id + '"]');
+    var t = byId(id);
+    if (!li || !t) return;
+    li.querySelector(".info").textContent = infoText(t);
+    if (!li.classList.contains("current") || selectMode) setAvatar(li.querySelector(".idx"), id);
+  }
+
+  function makeThumb(url){
+    return new Promise(function(res){
+      var img = new Image();
+      img.onload = function(){
+        try{
+          var S = 128, c = document.createElement("canvas");
+          c.width = c.height = S;
+          var m = Math.min(img.naturalWidth, img.naturalHeight);
+          c.getContext("2d").drawImage(img, (img.naturalWidth - m) / 2, (img.naturalHeight - m) / 2, m, m, 0, 0, S, S);
+          c.toBlob(function(b){ res(b); }, "image/jpeg", 0.82);
+        }catch(e){ res(null); }
+      };
+      img.onerror = function(){ res(null); };
+      img.src = url;
+    });
+  }
+
+  function ensureThumb(id){
+    if (thumbs[id] !== undefined) return Promise.resolve();
+    var t = byId(id);
+    if (!t) return Promise.resolve();
+    return thumbGet(id).then(function(rec){
+      if (rec) return rec;
+      if (!t.file) return null;                       // espera o arquivo voltar do armazenamento
+      return readTags(t.file).then(function(tag){
+        var r = {blob: null, artist: (tag && tag.artist) || ""};
+        if (!tag || !tag.cover) return r;
+        return makeThumb(tag.cover).then(function(b){ URL.revokeObjectURL(tag.cover); r.blob = b; return r; });
+      }).then(function(r){ thumbPut(id, r); return r; });
+    }).then(function(rec){
+      if (!rec) return;
+      thumbs[id] = {url: rec.blob ? URL.createObjectURL(rec.blob) : "", artist: rec.artist || ""};
+      refreshRow(id);
+    }).catch(function(){ thumbs[id] = {url: "", artist: ""}; });
+  }
+
+  function pumpThumbs(){
+    while (thumbBusy < 2 && thumbQ.length){
+      thumbBusy++;
+      ensureThumb(thumbQ.pop()).then(function(){ thumbBusy--; pumpThumbs(); });
+    }
+  }
+
+  if ("IntersectionObserver" in window){
+    thumbObs = new IntersectionObserver(function(en){
+      en.forEach(function(e){
+        if (!e.isIntersecting) return;
+        thumbObs.unobserve(e.target);
+        var id = e.target.dataset.id;
+        if (thumbs[id] === undefined && thumbQ.indexOf(id) === -1){ thumbQ.push(id); pumpThumbs(); }
+      });
+    }, {rootMargin: "400px 0px"});
+  }
+
+  /* ---------- fundo com foto do celular ---------- */
+  function prefGet(k){ return window.indexedDB ? txs("prefs", "readonly", function(s){ return s.get(k); }).catch(function(){ return null; }) : Promise.resolve(null); }
+  function prefPut(k, v){ return txs("prefs", "readwrite", function(s){ return s.put(v, k); }); }
+  function prefDel(k){ return txs("prefs", "readwrite", function(s){ return s.delete(k); }).catch(function(){}); }
+
+  function applyBg(){
+    var el = $("#bg"), on = bgState.on && !!bgUrl;
+    el.style.backgroundImage = on ? 'url("' + bgUrl + '")' : "";
+    el.style.setProperty("--bgdim", bgState.dim / 100);
+    el.style.setProperty("--bgblur", bgState.blur + "px");
+    document.body.classList.toggle("has-bg", on);
+    $("#btnBg").classList.toggle("on", on);
+  }
+
+  function setBgBlob(blob){
+    if (bgUrl) URL.revokeObjectURL(bgUrl);
+    bgUrl = blob ? URL.createObjectURL(blob) : "";
+  }
+
+  function loadBg(){
+    if (!bgState.on){ applyBg(); return; }
+    prefGet("bg").then(function(b){
+      if (b) setBgBlob(b); else bgState.on = false;
+      applyBg();
+    });
+  }
+
+  // Reduz a foto (no máx. 1920 px) para o fundo não pesar
+  function photoToBlob(file){
+    return new Promise(function(res, rej){
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function(){
+        try{
+          var k = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight));
+          var c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(img.naturalWidth * k));
+          c.height = Math.max(1, Math.round(img.naturalHeight * k));
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          c.toBlob(function(b){ URL.revokeObjectURL(url); b ? res(b) : rej(new Error("blob")); }, "image/jpeg", 0.85);
+        }catch(e){ URL.revokeObjectURL(url); rej(e); }
+      };
+      img.onerror = function(){ URL.revokeObjectURL(url); rej(new Error("img")); };
+      img.src = url;
+    });
+  }
+
+  $("#bgFile").addEventListener("change", function(){
+    var f = this.files && this.files[0];
+    this.value = "";
+    if (!f) return;
+    photoToBlob(f).then(function(b){
+      setBgBlob(b);
+      bgState.on = true;
+      applyBg(); saveState();
+      return prefPut("bg", b).catch(function(){ toast("A foto vale agora, mas não deu para guardá-la no app"); });
+    }).then(function(){ toast("Fundo atualizado"); })
+      .catch(function(){ toast("Não consegui usar essa foto. Tente outra."); });
+  });
+
+  function sliderRow(label, min, max, val, unit, onInput){
+    var w = document.createElement("div"); w.className = "slrow";
+    var lb = document.createElement("label"), sm = document.createElement("small");
+    lb.appendChild(document.createTextNode(label)); lb.appendChild(sm);
+    var r = document.createElement("input");
+    r.type = "range"; r.min = min; r.max = max; r.step = 1; r.value = val;
+    r.setAttribute("aria-label", label);
+    var upd = function(){ sm.textContent = r.value + unit; setPct(r); };
+    upd();
+    r.addEventListener("input", function(){ upd(); onInput(+r.value); });
+    r.addEventListener("change", saveState);
+    w.appendChild(lb); w.appendChild(r);
+    return w;
+  }
+
+  function closeThemes(){
+    $("#themes").classList.remove("open");
+    $("#btnTheme").setAttribute("aria-expanded", "false");
+  }
+  $("#btnTheme").addEventListener("click", function(){
+    var o = $("#themes").classList.toggle("open");
+    this.setAttribute("aria-expanded", o ? "true" : "false");
+  });
+  document.addEventListener("click", function(e){ if (!e.target.closest("#themes")) closeThemes(); });
+  document.addEventListener("keydown", function(e){ if (e.key === "Escape") closeThemes(); });
+
+  function openBgSheet(){
+    closeThemes();
+    var nodes = [];
+    nodes.push(sbtn(bgUrl ? "Trocar foto" : "Escolher foto da galeria", function(){ closeSheet(); $("#bgFile").click(); }));
+    if (bgUrl && !bgState.on) nodes.push(sbtn("Usar a foto salva", function(){ closeSheet(); bgState.on = true; applyBg(); saveState(); }));
+    nodes.push(sliderRow("Escurecer", 0, 90, bgState.dim, "%", function(v){ bgState.dim = v; applyBg(); }));
+    nodes.push(sliderRow("Desfoque", 0, 24, bgState.blur, " px", function(v){ bgState.blur = v; applyBg(); }));
+    if (bgState.on) nodes.push(sbtn("Voltar ao fundo normal", function(){
+      closeSheet(); bgState.on = false; applyBg(); saveState();
+    }, "danger"));
+    openSheet("Fundo com foto", nodes);
+  }
+  $("#btnBg").addEventListener("click", openBgSheet);
+
   /* ---------- playlists, folhas, seleção, mini-player ---------- */
   function renderPls(){
     var box = $("#pls");
@@ -1739,7 +2009,7 @@
     document.documentElement.setAttribute("data-theme", name);
     var m = document.querySelector('meta[name="theme-color"]');
     if (m) m.setAttribute("content", THEMES[name]);
-    var bs = document.querySelectorAll("#themes .sw");
+    var bs = document.querySelectorAll("#themes .sw[data-theme]");
     for (var i = 0; i < bs.length; i++){
       var on = bs[i].dataset.theme === name;
       bs[i].classList.toggle("on", on);
@@ -1749,8 +2019,9 @@
 
   $("#themes").addEventListener("click", function(e){
     var b = e.target.closest(".sw");
-    if (!b) return;
+    if (!b || b.id === "btnBg" || b.id === "btnTheme") return;
     applyTheme(b.dataset.theme);
+    closeThemes();
     saveState();
   });
 
@@ -1776,6 +2047,7 @@
   render();
   updateNow();
   restoreFiles();
+  loadBg();
   setupMediaSession();
   setupPWA();
 })();
