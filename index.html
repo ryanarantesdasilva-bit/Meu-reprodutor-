@@ -64,11 +64,11 @@
 
   /* Capa */
   .cover{
-    position:fixed;inset:0;z-index:20;background:var(--ink);
+    position:fixed;inset:0;z-index:60;background:var(--ink);
     display:flex;flex-direction:column;align-items:center;justify-content:center;
     gap:8px;text-align:center;padding:24px;transition:opacity .45s;
   }
-  .cover.out{opacity:0;pointer-events:none}
+  .cover.out{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .45s,visibility 0s .45s}
   .cover .disc{margin:0 auto 18px}
   .cover-title{font-size:2rem;font-weight:800;letter-spacing:-.02em;margin:0}
   .cover p{margin:0;color:var(--muted)}
@@ -534,7 +534,6 @@
   }
   .np-art.noart.playing{animation:spin 7s linear infinite}
   .np-info{display:flex;align-items:center;gap:10px;margin-top:6px;text-align:center}
-  .np-info::before{content:"";width:46px;flex:none}
   .np-text{flex:1;min-width:0}
   .np-text h2{margin:0;font-size:1.4rem;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
   .np-text h2{font-size:1.2rem;-webkit-line-clamp:2;text-wrap:balance}
@@ -553,7 +552,8 @@
   header{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:8px}
   .themes{order:1;justify-self:start}
   .brand{order:2;justify-content:center;flex:none}
-  .pill{order:3;justify-self:end;width:44px;height:44px;padding:0;justify-content:center;border-radius:50%}
+  .gear{order:3;justify-self:end;width:44px;height:44px}
+  .pill{order:1;justify-self:start;width:44px;height:44px;padding:0;justify-content:center;border-radius:50%}
   .pill .lbl{display:none}
   .pill svg{width:24px;height:24px}
   .themes .opts{left:0;right:auto}
@@ -569,6 +569,17 @@
   .sb{width:52px;height:52px;background:var(--accent)!important;color:var(--accent-ink)!important;box-shadow:0 6px 18px rgba(0,0,0,.45)}
   .sb svg{width:26px;height:26px}
   .sb:active{transform:scale(.92)}
+  #npTimer.on{color:var(--accent)}
+  .swrow{display:flex;justify-content:space-between;padding:0 8px 6px}
+  .swrow .sw{width:46px;height:46px}
+  .shead{margin:12px 12px 6px;color:var(--muted);font-size:.85rem;font-weight:600}
+  .about{margin:4px 12px 12px;line-height:1.55;color:var(--muted)}
+  /* player com o mesmo visual da tela da lista */
+  .np-top .npb{background:none;border:1px solid var(--line)}
+  .np-top #npCfg{border-color:transparent}
+  .np-text h2{-webkit-line-clamp:3}
+  #npPrev,#npNext{background:rgba(255,255,255,.05);border:1px solid var(--line)}
+  .np-info::before{content:"";width:46px;flex:none}
 </style>
 </head>
 <body>
@@ -583,23 +594,13 @@
         <circle cx="16" cy="16" r="5.5" fill="var(--accent)"/>
         <circle cx="16" cy="16" r="1.4" fill="var(--ink)"/>
       </svg>
-      <h1>Reprodutor do Ry!</h1>
-    </div>
-    <div class="themes" id="themes" role="group" aria-label="Cor do app">
-      <button type="button" class="sw cur" id="btnTheme" aria-label="Escolher cor do app" aria-expanded="false"></button>
-      <div class="opts" id="themeOpts">
-      <button type="button" class="sw on" data-theme="ambar" style="--c:#ffb454" aria-label="Âmbar" aria-pressed="true"></button>
-      <button type="button" class="sw" data-theme="violeta" style="--c:#a78bfa" aria-label="Violeta" aria-pressed="false"></button>
-      <button type="button" class="sw" data-theme="menta" style="--c:#3ddc97" aria-label="Menta" aria-pressed="false"></button>
-      <button type="button" class="sw" data-theme="rosa" style="--c:#ff6fa8" aria-label="Rosa" aria-pressed="false"></button>
-      <button type="button" class="sw" data-theme="azul" style="--c:#4cc3ff" aria-label="Azul" aria-pressed="false"></button>
-      <button type="button" class="sw photo" id="btnBg" aria-label="Fundo com foto"><svg viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5l3.5-4.5z"/></svg></button>
-      </div>
+      <h1>Player do Ry!</h1>
     </div>
     <button class="pill" id="btnAdd" type="button" aria-label="Adicionar músicas" title="Adicionar músicas">
       <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
       <span class="lbl">Adicionar</span>
     </button>
+    <button class="npb gear" id="btnCfg" type="button" aria-label="Configurações"><svg viewBox="0 0 24 24"><path d="M19.14 12.94a7 7 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.49.42l-.36 2.54a7 7 0 0 0-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.66 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7 7 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.12.22.39.3.61.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.04.24.25.42.49.42h3.84c.25 0 .46-.18.5-.42l.36-2.54a7 7 0 0 0 1.62-.94l2.39.96c.23.09.49 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg></button>
   </header>
 
   <div class="banner" id="banner" role="status">
@@ -685,7 +686,7 @@
     <div class="np-top" id="npTop">
       <button class="npb" id="npClose" type="button" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg></button>
       <span>Tocando agora</span>
-      <button class="npb" id="npMenu" type="button" aria-label="Mais opções"><svg viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg></button>
+      <button class="npb" id="npCfg" type="button" aria-label="Configurações"><svg viewBox="0 0 24 24"><path d="M19.14 12.94a7 7 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.49.42l-.36 2.54a7 7 0 0 0-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.66 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7 7 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.12.22.39.3.61.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.04.24.25.42.49.42h3.84c.25 0 .46-.18.5-.42l.36-2.54a7 7 0 0 0 1.62-.94l2.39.96c.23.09.49 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg></button>
     </div>
     <div class="np-mid"><div class="np-art" id="npArt" data-letter="♪"></div></div>
     <div class="np-info">
@@ -994,6 +995,7 @@
       var lost = tracks.filter(function(t){ return !t.file && t.stored; }).length;
       if (lost) toast("O celular apagou " + lost + " música(s) salva(s) no app. Escolha-as de novo uma vez.", 9000);
       saveState();
+      startPlayer();
     });
   }
 
@@ -1299,7 +1301,7 @@
     $("#listHead").classList.toggle("hidden", tracks.length === 0);
     $("#pls").classList.toggle("hidden", tracks.length === 0 || selectMode);
     $("#q").classList.toggle("hidden", vt.length < 8);
-    $("#listTitle").textContent = selectMode ? "Selecionar músicas" : (apl ? apl.name : "Lista");
+    $("#listTitle").textContent = selectMode ? "Selecionar músicas" : (apl ? (apl === favPl() ? "Favoritos" : apl.name) : "Lista");
     $("#count").textContent = vt.length ? (" · " + vt.length) : "";
     $("#btnSelect").classList.toggle("hidden", selectMode || !vt.length);
     $("#btnMore").classList.toggle("hidden", selectMode);
@@ -1406,6 +1408,71 @@
     }catch(e){}
   }
 
+  /* ---------- lembrar onde parou ---------- */
+  var REMKEY = "playerOffline.remember";
+  function remembers(){ try{ return localStorage.getItem(REMKEY) !== "0"; }catch(e){ return true; } }
+  function savePos(){
+    // não grava enquanto a música ainda carrega, para não apagar o tempo salvo
+    if (!currentId || resume || audio.readyState < 1) return;
+    lastPosSave = Date.now();
+    try{ localStorage.setItem(POSKEY, JSON.stringify({id: currentId, t: audio.currentTime})); }catch(e){}
+  }
+  audio.addEventListener("pause", savePos);
+  audio.addEventListener("seeked", savePos);
+  window.addEventListener("pagehide", savePos);
+  document.addEventListener("visibilitychange", function(){ if (document.hidden) savePos(); });
+
+  /* ---------- configurações ---------- */
+  function head(text){ var p = document.createElement("p"); p.className = "shead"; p.textContent = text; return p; }
+  function swatches(){
+    var row = document.createElement("div"); row.className = "swrow";
+    [["ambar","#ffb454","Laranja"],["violeta","#a78bfa","Violeta"],["menta","#3ddc97","Menta"],["rosa","#ff6fa8","Rosa"],["azul","#4cc3ff","Azul"]].forEach(function(c){
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "sw" + (theme === c[0] ? " on" : "");
+      b.dataset.theme = c[0]; b.style.setProperty("--c", c[1]);
+      b.setAttribute("aria-label", c[2]); b.setAttribute("aria-pressed", theme === c[0] ? "true" : "false");
+      b.addEventListener("click", function(){ applyTheme(c[0]); saveState(); });
+      row.appendChild(b);
+    });
+    return row;
+  }
+  function openCfg(){
+    var fv = favPl();
+    var song = byId(currentId) ? [head("Esta música")].concat(trackNodes(currentId), [head("Aplicativo")]) : [];
+    openSheet("Configurações", song.concat([
+      head("Tema de cores"), swatches(),
+      sbtn("Fundo com foto", openBgSheet),
+      sbtn("Timer para dormir", openSleepSheet, "", sleepLabel()),
+      sbtn("Lembrar onde parou", function(){
+        var on = !remembers();
+        try{ localStorage.setItem(REMKEY, on ? "1" : "0"); }catch(e){}
+        openCfg();
+      }, "", remembers() ? "ligado" : "desligado"),
+      sbtn("Favoritos", function(){ closeSheet(); closeNp(); exitSelect(); openFavs(); window.scrollTo(0, 0); }, "", String(fv ? fv.ids.length : 0)),
+      sbtn("Sobre o app", openAbout),
+      sbtn("Outras opções", function(){
+        openSheet("Outras opções", [sbtn("Adicionar músicas", function(){ closeSheet(); openPicker(); })].concat(libNodes()));
+      })
+    ]));
+  }
+  function openAbout(){
+    var p = document.createElement("p"); p.className = "about";
+    p.textContent = "Reprodutor do Ry! toca as músicas salvas neste aparelho. Sem anúncios, sem login e sem precisar de internet. Músicas na lista: " + tracks.length + ".";
+    openSheet("Sobre o app", [p, sbtn("Voltar", openCfg)]);
+  }
+  $("#btnCfg").addEventListener("click", openCfg);
+  $("#npCfg").addEventListener("click", openCfg);
+
+  /* abre direto em "Tocando agora", pausado no ponto em que parou */
+  function startPlayer(){
+    if (audio.getAttribute("src")) return;
+    var t = byId(currentId);
+    if (!t || !t.file) t = tracks.filter(function(x){ return !!x.file; })[0];
+    if (!t) return;
+    loadTrack(t.id, false);
+    openNp();
+  }
+
   /* ---------- eventos ---------- */
   $("#btnAdd").addEventListener("click", openPicker);
   $("#btnEmpty").addEventListener("click", openPicker);
@@ -1466,11 +1533,8 @@
   });
 
   audio.addEventListener("timeupdate", function(){
-    var now = Date.now();
-    if (currentId && audio.currentTime > 0 && now - lastPosSave > 4000){
-      lastPosSave = now;
-      try{ localStorage.setItem(POSKEY, JSON.stringify({id: currentId, t: audio.currentTime})); }catch(e){}
-    }
+    if (sleepAt && Date.now() >= sleepAt){ clearSleep(); audio.pause(); toast("Timer: música pausada", 5000); }
+    if (Date.now() - lastPosSave > 1000) savePos();
     if (seeking || document.hidden) return;
     var d = audio.duration;
     $("#tCur").textContent = fmt(audio.currentTime);
@@ -1487,7 +1551,7 @@
   });
   audio.addEventListener("loadedmetadata", function(){
     if (resume){
-      if (resume.id === currentId && isFinite(audio.duration) && resume.t > 2 && resume.t < audio.duration - 3){
+      if (resume.id === currentId && isFinite(audio.duration) && resume.t > 0.5 && resume.t < audio.duration - 3){
         try{ audio.currentTime = resume.t; }catch(e){}
       }
       resume = null;
@@ -1791,7 +1855,6 @@
     el.style.setProperty("--bgdim", bgState.dim / 100);
     el.style.setProperty("--bgblur", bgState.blur + "px");
     document.body.classList.toggle("has-bg", on);
-    $("#btnBg").classList.toggle("on", on);
   }
 
   function setBgBlob(blob){
@@ -1854,19 +1917,7 @@
     return w;
   }
 
-  function closeThemes(){
-    $("#themes").classList.remove("open");
-    $("#btnTheme").setAttribute("aria-expanded", "false");
-  }
-  $("#btnTheme").addEventListener("click", function(){
-    var o = $("#themes").classList.toggle("open");
-    this.setAttribute("aria-expanded", o ? "true" : "false");
-  });
-  document.addEventListener("click", function(e){ if (!e.target.closest("#themes")) closeThemes(); });
-  document.addEventListener("keydown", function(e){ if (e.key === "Escape") closeThemes(); });
-
   function openBgSheet(){
-    closeThemes();
     var nodes = [];
     nodes.push(sbtn(bgUrl ? "Trocar foto" : "Escolher foto da galeria", function(){ closeSheet(); $("#bgFile").click(); }));
     if (bgUrl && !bgState.on) nodes.push(sbtn("Usar a foto salva", function(){ closeSheet(); bgState.on = true; applyBg(); saveState(); }));
@@ -1877,7 +1928,6 @@
     }, "danger"));
     openSheet("Fundo com foto", nodes);
   }
-  $("#btnBg").addEventListener("click", openBgSheet);
 
   /* ---------- playlists, folhas, seleção, mini-player ---------- */
   function renderPls(){
@@ -1893,7 +1943,10 @@
       box.appendChild(b);
     };
     mk("Todas", tracks.length, !activePl, "", function(){ setActive(null); });
+    var fv = favPl();
+    mk("♥ Favoritos", fv ? fv.ids.length : 0, !!fv && activePl === fv.id, "", openFavs);
     playlists.forEach(function(p){
+      if (p === fv) return;
       mk(p.name, p.ids.length, activePl === p.id, "", function(){ setActive(p.id); });
     });
     mk("+ Nova playlist", null, false, "new", function(){ newPlaylistSheet(); });
@@ -1994,27 +2047,47 @@
 
   function openTrackSheet(id){
     var t = byId(id); if (!t) return;
+    openSheet(cleanName(t.name), trackNodes(id));
+  }
+  function trackNodes(id){
     var nodes = [];
     var fv = favPl(), isFav = !!(fv && fv.ids.indexOf(id) !== -1);
     nodes.push(sbtn(isFav ? "Tirar das favoritas" : "Favoritar", function(){ toggleFav(id); closeSheet(); render(); }, "", isFav ? "♥" : "♡"));
     nodes.push(sbtn("Adicionar à playlist", function(){ choosePlaylist([id]); }));
     var apl = plById(activePl);
-    if (apl){
+    if (apl && apl.ids.indexOf(id) !== -1){
       nodes.push(sbtn("Remover desta playlist", function(){
         apl.ids = apl.ids.filter(function(x){ return x !== id; });
         closeSheet(); saveState(); render(); updateNow();
       }));
     }
     nodes.push(sbtn("Apagar do app", function(){
-      closeSheet(); removeTrack(id);
+      closeSheet(); if (confirm("Apagar esta música do app?")) removeTrack(id);
     }, "danger", "remove também a cópia salva"));
-    openSheet(cleanName(t.name), nodes);
+    return nodes;
+  }
+
+  function libNodes(){
+    var nodes = [];
+      nodes.push(sbtn("Adicionar pasta", function(){ closeSheet(); openFolder(); }));
+      nodes.push(sbtn("Ordenar por nome", function(){ closeSheet(); sortTracks("name"); }));
+      nodes.push(sbtn("Ordenar por artista", function(){ closeSheet(); sortTracks("artist"); }, "", "lê os artistas"));
+      var st = sbtn("Espaço usado pelas músicas", function(){}, "", "…");
+      var stSmall = st.querySelector("small");
+      if (navigator.storage && navigator.storage.estimate){
+        navigator.storage.estimate().then(function(e){ stSmall.textContent = fmtBig(e.usage || 0) + " de " + fmtBig(e.quota || 0); })
+          .catch(function(){ stSmall.textContent = ""; });
+      } else stSmall.textContent = "";
+      nodes.push(st);
+      nodes.push(sbtn("Limpar lista", function(){ closeSheet(); clearAll(); }, "danger"));
+    return nodes;
   }
 
   function openMoreSheet(){
     var apl = plById(activePl), nodes = [];
     if (apl){
       nodes.push(sbtn("Adicionar músicas", function(){ closeSheet(); enterSelect(apl.id); }));
+      if (apl !== favPl()){
       nodes.push(sbtn("Renomear playlist", function(){
         openSheet("Renomear playlist", [nameForm(apl.name, "Salvar", function(v){
           apl.name = v.slice(0, 40); closeSheet(); saveState(); render(); updateNow();
@@ -2028,18 +2101,9 @@
         activePl = null;
         saveState(); render(); updateNow();
       }, "danger"));
+      }
     } else {
-      nodes.push(sbtn("Adicionar pasta", function(){ closeSheet(); openFolder(); }));
-      nodes.push(sbtn("Ordenar por nome", function(){ closeSheet(); sortTracks("name"); }));
-      nodes.push(sbtn("Ordenar por artista", function(){ closeSheet(); sortTracks("artist"); }, "", "lê os artistas"));
-      var st = sbtn("Espaço usado pelas músicas", function(){}, "", "…");
-      var stSmall = st.querySelector("small");
-      if (navigator.storage && navigator.storage.estimate){
-        navigator.storage.estimate().then(function(e){ stSmall.textContent = fmtBig(e.usage || 0) + " de " + fmtBig(e.quota || 0); })
-          .catch(function(){ stSmall.textContent = ""; });
-      } else stSmall.textContent = "";
-      nodes.push(st);
-      nodes.push(sbtn("Limpar lista", function(){ closeSheet(); clearAll(); }, "danger"));
+      nodes = libNodes();
     }
     nodes.unshift(sbtn("Ir para a música tocando", function(){ closeSheet(); locateCurrent(); }));
     nodes.unshift(sbtn("Timer para dormir", openSleepSheet, "", sleepLabel()));
@@ -2134,7 +2198,6 @@
   }
 
   $("#npClose").addEventListener("click", function(){ closeNp(); });
-  $("#npMenu").addEventListener("click", function(){ if (currentId) openTrackSheet(currentId); });
   $("#npPlay").addEventListener("click", togglePlay);
   $("#npNext").addEventListener("click", function(){ next(false); });
   $("#npPrev").addEventListener("click", prev);
@@ -2238,9 +2301,15 @@
 
   /* favoritas */
   function favPl(){
-    for (var i = 0; i < playlists.length; i++) if (playlists[i].name.toLowerCase() === "favoritas") return playlists[i];
-    return null;
+    var alt = null;
+    for (var i = 0; i < playlists.length; i++){
+      var n = playlists[i].name.toLowerCase();
+      if (n === "favoritas") return playlists[i];
+      if (n === "favoritos") alt = playlists[i];
+    }
+    return alt;
   }
+  function openFavs(){ setActive((favPl() || createPlaylist("Favoritas")).id); }
   function toggleFav(id){
     var p = favPl() || createPlaylist("Favoritas");
     var i = p.ids.indexOf(id);
@@ -2257,12 +2326,14 @@
   }
   function clearSleep(){
     clearTimeout(sleepTimer); sleepTimer = null; sleepAt = 0;
+    $("#npTimer").classList.remove("on");
     if (sleepEnd){ sleepEnd = false; audio.loop = (repeat === "one"); }
   }
   function setSleep(min){
     clearSleep();
     sleepAt = Date.now() + min * 60000;
     sleepTimer = setTimeout(function(){ clearSleep(); audio.pause(); toast("Timer: música pausada", 5000); }, min * 60000);
+    $("#npTimer").classList.add("on");
     toast("Vou pausar em " + min + " min");
   }
   function openSleepSheet(){
@@ -2271,7 +2342,7 @@
       nodes.push(sbtn(m + " minutos", function(){ closeSheet(); setSleep(m); }));
     });
     nodes.push(sbtn("Até o fim da música", function(){
-      closeSheet(); clearSleep(); sleepEnd = true; audio.loop = false; toast("Vou pausar no fim desta música");
+      closeSheet(); clearSleep(); sleepEnd = true; audio.loop = false; $("#npTimer").classList.add("on"); toast("Vou pausar no fim desta música");
     }));
     if (sleepAt || sleepEnd) nodes.push(sbtn("Desligar timer", function(){ closeSheet(); clearSleep(); toast("Timer desligado"); }, "danger"));
     openSheet("Timer para dormir", nodes);
@@ -2376,7 +2447,7 @@
     document.documentElement.setAttribute("data-theme", name);
     var m = document.querySelector('meta[name="theme-color"]');
     if (m) m.setAttribute("content", THEMES[name]);
-    var bs = document.querySelectorAll("#themes .sw[data-theme]");
+    var bs = document.querySelectorAll("#sheet .sw[data-theme]");
     for (var i = 0; i < bs.length; i++){
       var on = bs[i].dataset.theme === name;
       bs[i].classList.toggle("on", on);
@@ -2384,31 +2455,27 @@
     }
   }
 
-  $("#themes").addEventListener("click", function(e){
-    var b = e.target.closest(".sw");
-    if (!b || b.id === "btnBg" || b.id === "btnTheme") return;
-    applyTheme(b.dataset.theme);
-    closeThemes();
-    saveState();
-  });
-
   // Capa: aparece uma vez por abertura do app e some sozinha (ou ao tocar)
   var cover = $("#cover");
-  function hideCover(){
-    if (!cover || !cover.parentNode) return;
-    cover.classList.add("out");
-    setTimeout(function(){ if (cover.parentNode) cover.parentNode.removeChild(cover); }, 500);
+  var coverTimer = null, picking = false;
+  function hideCover(){ clearTimeout(coverTimer); cover.classList.add("out"); }
+  function showCover(){
+    cover.classList.remove("out");
+    clearTimeout(coverTimer);
+    coverTimer = setTimeout(hideCover, 1600);
   }
-  var seenCover = false;
-  try{
-    seenCover = sessionStorage.getItem("ryCover") === "1";
-    sessionStorage.setItem("ryCover", "1");
-  }catch(e){}
-  if (seenCover) cover.parentNode.removeChild(cover);
-  else { cover.addEventListener("click", hideCover); setTimeout(hideCover, 1600); }
+  cover.addEventListener("click", hideCover);
+  showCover();
+  // voltar ao app também mostra a apresentação, menos ao voltar da escolha de arquivos
+  document.addEventListener("click", function(e){ if (e.target.type === "file") picking = true; }, true);
+  document.addEventListener("visibilitychange", function(){
+    if (document.hidden) return;
+    if (picking) picking = false; else showCover();
+  });
 
   loadState();
   try{ resume = JSON.parse(localStorage.getItem(POSKEY) || "null"); }catch(e){}
+  if (!remembers()) resume = null;
   applyTheme(theme);
   setPct(seek);
   render();
