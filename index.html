@@ -465,6 +465,25 @@
     background:var(--panel);border:1px solid var(--line);box-shadow:0 14px 34px rgba(0,0,0,.55);
   }
   .themes.open .opts{display:flex}
+
+  /* Modo grade */
+  ul.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 14px;padding:4px 6px 8px}
+  ul.grid .item,ul.grid .row,ul.grid .meta{min-width:0}
+  ul.grid .item{display:block;position:relative;padding:0;margin:0;border-radius:20px;contain-intrinsic-size:auto 230px}
+  ul.grid .item.current,ul.grid .item.sel{background:none}
+  ul.grid .item.current{outline:2px solid var(--accent);outline-offset:3px}
+  ul.grid .row{display:flex;flex-direction:column;align-items:stretch;gap:9px;width:100%;min-height:0;padding:0}
+  ul.grid .idx{width:100%!important;height:auto;aspect-ratio:1;border-radius:20px;font-size:2.6rem}
+  ul.grid .meta{padding:0 3px 2px;gap:3px}
+  ul.grid .nm{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+    overflow:hidden;font-weight:700;font-size:.98rem;line-height:1.25;word-break:break-word}
+  ul.grid .info{font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  ul.grid .rm{position:absolute;top:8px;right:8px;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.5);color:#fff}
+  ul.grid .chk{position:absolute;top:10px;right:10px;margin:0;background:rgba(0,0,0,.4);border-color:#fff}
+  ul.grid .item.sel .chk{border-color:var(--accent)}
+  ul.grid .item.sel .idx{box-shadow:0 0 0 3px var(--accent)}
+  ul.grid .eq{height:30px;gap:4px}
+  ul.grid .eq b{width:6px}
 </style>
 </head>
 <body>
@@ -536,10 +555,6 @@
       </button>
     </div>
 
-    <div class="volume">
-      <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
-      <input type="range" id="vol" min="0" max="100" value="80" step="1" aria-label="Volume">
-    </div>
   </section>
 
   <section aria-label="Lista de músicas">
@@ -547,6 +562,7 @@
     <div class="list-head" id="listHead">
       <h2><span id="listTitle">Lista</span><small id="count"></small></h2>
       <span class="acts">
+        <button class="link more" id="btnView" type="button" aria-label="Trocar para grade"><svg viewBox="0 0 24 24"><path id="viewPath" d="M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z"/></svg></button>
         <button class="link" id="btnSelect" type="button">Selecionar</button>
         <button class="link more" id="btnMore" type="button" aria-label="Mais opções"><svg viewBox="0 0 24 24"><path d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm12 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button>
       </span>
@@ -615,7 +631,7 @@
   var $ = function(s){ return document.querySelector(s); };
 
   var audio = $("#audio"), fileInput = $("#file");
-  var seek = $("#seek"), vol = $("#vol");
+  var seek = $("#seek");
 
   var tracks = [];          // {id,name,size,type,lastModified,file,url}
   var currentId = null;
@@ -630,6 +646,7 @@
   var queuePl = null;       // playlist de onde a fila de reprodução sai
   var selectMode = false, selTarget = null, selected = {};
   var playerVisible = true;
+  var viewMode = "list";
   var bgState = {on: false, dim: 55, blur: 0}, bgUrl = "";
   var thumbs = {}, thumbObs = null, thumbQ = [], thumbBusy = 0;
   var POSKEY = "playerOffline.pos", resume = null, lastPosSave = 0;
@@ -859,7 +876,8 @@
         playlists: playlists,
         activePl: activePl,
         queuePl: queuePl,
-        bg: bgState
+        bg: bgState,
+        view: viewMode
       }));
     }catch(e){}
   }
@@ -877,6 +895,7 @@
         .map(function(p){ return {id:p.id, name:String(p.name || "Playlist"), ids:p.ids.slice()}; });
       activePl = plById(s.activePl) ? s.activePl : null;
       queuePl = plById(s.queuePl) ? s.queuePl : null;
+      viewMode = s.view === "grid" ? "grid" : "list";
       if (s.bg && typeof s.bg === "object"){
         bgState.on = !!s.bg.on;
         bgState.dim = Math.min(90, Math.max(0, +s.bg.dim || 0));
@@ -889,8 +908,7 @@
     } else {
       audio.volume = 0.8;
     }
-    vol.value = Math.round(audio.volume * 100);
-    setPct(vol);
+    audio.volume = 1;
     audio.loop = (repeat === "one");
   }
 
@@ -1126,6 +1144,10 @@
   function render(){
     var ul = $("#list");
     ul.textContent = "";
+    ul.classList.toggle("grid", viewMode === "grid");
+    $("#viewPath").setAttribute("d", viewMode === "grid" ? "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h18v2H3v-2z" : "M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z");
+    $("#btnView").setAttribute("aria-label", viewMode === "grid" ? "Trocar para lista" : "Trocar para grade");
+    $("#btnView").classList.toggle("hidden", tracks.length === 0);
     if (thumbObs) thumbObs.disconnect();
     var vt = viewTracks(), apl = plById(activePl);
     var pending = tracks.filter(function(t){ return !t.file; }).length;
@@ -1186,7 +1208,7 @@
         li.appendChild(rm);
       }
       frag.appendChild(li);
-      if (thumbObs && thumbs[t.id] === undefined) thumbObs.observe(li);
+      if (thumbObs && (thumbs[t.id] === undefined || thumbs[t.id].old)) thumbObs.observe(li);
     });
     ul.appendChild(frag);
     renderPls();
@@ -1287,14 +1309,6 @@
     if (currentId && currentId !== id) history.push(currentId);
     queuePl = activePl;
     loadTrack(id, true);
-  });
-
-  var volTimer = null;
-  vol.addEventListener("input", function(){
-    audio.volume = vol.value / 100;
-    setPct(vol);
-    clearTimeout(volTimer);
-    volTimer = setTimeout(saveState, 400);
   });
 
   seek.addEventListener("input", function(){
@@ -1555,7 +1569,7 @@
       var img = new Image();
       img.onload = function(){
         try{
-          var S = 128, c = document.createElement("canvas");
+          var S = 256, c = document.createElement("canvas");
           c.width = c.height = S;
           var m = Math.min(img.naturalWidth, img.naturalHeight);
           c.getContext("2d").drawImage(img, (img.naturalWidth - m) / 2, (img.naturalHeight - m) / 2, m, m, 0, 0, S, S);
@@ -1568,20 +1582,20 @@
   }
 
   function ensureThumb(id){
-    if (thumbs[id] !== undefined) return Promise.resolve();
+    if (thumbs[id] !== undefined && !thumbs[id].old) return Promise.resolve();
     var t = byId(id);
     if (!t) return Promise.resolve();
     return thumbGet(id).then(function(rec){
-      if (rec) return rec;
-      if (!t.file) return null;                       // espera o arquivo voltar do armazenamento
+      if (rec && rec.v === 2) return rec;
+      if (!t.file) return rec || null;                // espera o arquivo voltar do armazenamento
       return readTags(t.file).then(function(tag){
-        var r = {blob: null, artist: (tag && tag.artist) || ""};
+        var r = {blob: null, v: 2, artist: (tag && tag.artist) || ""};
         if (!tag || !tag.cover) return r;
         return makeThumb(tag.cover).then(function(b){ URL.revokeObjectURL(tag.cover); r.blob = b; return r; });
       }).then(function(r){ thumbPut(id, r); return r; });
     }).then(function(rec){
       if (!rec) return;
-      thumbs[id] = {url: rec.blob ? URL.createObjectURL(rec.blob) : "", artist: rec.artist || ""};
+      thumbs[id] = {url: rec.blob ? URL.createObjectURL(rec.blob) : "", artist: rec.artist || "", old: rec.v !== 2};
       refreshRow(id);
     }).catch(function(){ thumbs[id] = {url: "", artist: ""}; });
   }
@@ -1599,7 +1613,7 @@
         if (!e.isIntersecting) return;
         thumbObs.unobserve(e.target);
         var id = e.target.dataset.id;
-        if (thumbs[id] === undefined && thumbQ.indexOf(id) === -1){ thumbQ.push(id); pumpThumbs(); }
+        if ((thumbs[id] === undefined || thumbs[id].old) && thumbQ.indexOf(id) === -1){ thumbQ.push(id); pumpThumbs(); }
       });
     }, {rootMargin: "400px 0px"});
   }
@@ -1942,6 +1956,10 @@
     $("#selAdd").textContent = tp ? "Adicionar" : "Playlist";
   }
   $("#btnSelect").addEventListener("click", function(){ enterSelect(null); });
+  $("#btnView").addEventListener("click", function(){
+    viewMode = viewMode === "grid" ? "list" : "grid";
+    saveState(); render();
+  });
   $("#btnEmptyPl").addEventListener("click", function(){ enterSelect(activePl); });
   $("#selCancel").addEventListener("click", function(){ exitSelect(selTarget && plById(selTarget) ? selTarget : null); });
   $("#selAll").addEventListener("click", function(){
