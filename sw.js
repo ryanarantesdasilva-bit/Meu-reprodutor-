@@ -1,5 +1,5 @@
 // Deixa o app abrir sem internet. Ao publicar uma versão nova, troque o número abaixo.
-const CACHE = "ry-player-v3";
+const CACHE = "ry-player-v4";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable.png"];
 
 self.addEventListener("install", (e) => {
