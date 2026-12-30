@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Leitor que fala</title>
+<meta name="claude:search" content="Leitor de livros que também lê em voz alta. Abre arquivos EPUB, PDF, TXT ou texto colado, destaca o trecho falado e guarda onde você parou. Tema escuro.">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#14161f;--sur:#1f2230;--tx:#e8e4da;--mu:#9a9db0;--ac:#e9b44c;--hl:#3a3420;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:20px 18px 190px}
+h1{font:600 1.5rem Literata,Georgia,serif;margin:0 0 14px;overflow-wrap:anywhere}
+button,select,.abrir{font:inherit;background:var(--sur);color:var(--tx);border:0;border-radius:8px;padding:11px 14px;cursor:pointer}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.abrir{background:var(--ac);color:#14161f;font-weight:600}
+input[type=file]{position:absolute;opacity:0;width:1px}
+textarea{width:100%;height:100px;margin:12px 0 8px;background:var(--sur);color:var(--tx);border:0;border-radius:8px;padding:12px;font:inherit}
+#aviso{color:var(--mu);min-height:1.5em}
+#texto{font:1.15rem/1.8 Literata,Georgia,serif}
+#texto p{margin:0 0 .6em;padding:2px 6px;border-radius:6px;cursor:pointer}
+#texto p.on{background:var(--hl);box-shadow:inset 3px 0 var(--ac)}
+footer{position:fixed;left:0;right:0;bottom:0;background:var(--sur);padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px))}
+footer div{max-width:612px;margin:auto}
+footer button,footer select{background:var(--bg)}
+#play{flex:1;background:var(--ac);color:#14161f;font-weight:600}
+#prog{width:100%;accent-color:var(--ac)}
+#voz{flex:1;min-width:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1 id="titulo">Leia ou ouça seu livro</h1>
+<div class="linha">
+<label class="abrir">Abrir livro<input type="file" id="arq" accept=".epub,.pdf,.txt"></label>
+<button id="menos" aria-label="Diminuir letra">A−</button>
+<button id="mais" aria-label="Aumentar letra">A+</button>
+</div>
+<div id="colar">
+<textarea id="colado" placeholder="Ou cole um texto aqui"></textarea>
+<button id="usar">Usar este texto</button>
+</div>
+<p id="aviso" role="status">Aceita EPUB, PDF e TXT. Toque num parágrafo para começar dali.</p>
+<div id="texto"></div>
+</main>
+<footer><div>
+<input type="range" id="prog" min="0" value="0" max="0" aria-label="Posição no livro">
+<div class="linha">
+<button id="ant" aria-label="Trecho anterior">⏮</button>
+<button id="play">▶ Ouvir</button>
+<button id="prox" aria-label="Próximo trecho">⏭</button>
+</div>
+<div class="linha" style="margin-top:8px">
+<select id="voz" aria-label="Voz"></select>
+<select id="vel" aria-label="Velocidade"><option value="0.8">0,8×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select>
+</div>
+</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const fala=window.speechSynthesis;
+let partes=[],i=0,tocando=false,vez=0,nome='',tam=1.15;
+
+function banco(modo,fn){
+  return new Promise((ok,erro)=>{
+    const a=indexedDB.open('leitor',1);
+    a.onupgradeneeded=()=>a.result.createObjectStore('l');
+    a.onsuccess=()=>{const r=fn(a.result.transaction('l',modo).objectStore('l'));r.onsuccess=()=>ok(r.result);r.onerror=erro};
+    a.onerror=erro;
+  });
+}
+const guardarPos=()=>{try{localStorage.setItem('pos',i)}catch(e){}};
+
+function dividir(t){
+  const saida=[];
+  t.split(/\n+/).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).forEach(p=>{
+    let atual='';
+    (p.match(/[^.!?…]+[.!?…]*\s*/g)||[p]).forEach(f=>{
+      if(atual&&(atual+f).length>220){saida.push(atual.trim());atual=''}
+      atual+=f;
+    });
+    if(atual.trim())saida.push(atual.trim());
+  });
+  return saida;
+}
+
+function mostrar(titulo,texto,pos=0,salvar=true){
+  parar();
+  const novas=dividir(texto);
+  if(!novas.length){$('aviso').textContent='Não achei texto nesse arquivo. PDF escaneado (só imagem) não funciona.';return}
+  partes=novas;nome=titulo;i=Math.min(pos,partes.length-1);
+  $('titulo').textContent=titulo;
+  $('colar').hidden=true;
+  $('texto').replaceChildren(...partes.map((t,n)=>{
+    const p=document.createElement('p');p.textContent=t;
+    p.onclick=()=>ir(n);return p;
+  }));
+  $('prog').max=partes.length-1;
+  $('aviso').textContent='Toque num parágrafo para começar dali.';
+  marcar();
+  if(salvar){guardarPos();banco('readwrite',s=>s.put({titulo,texto},'livro')).catch(()=>{$('aviso').textContent='Não consegui guardar o livro neste aparelho.'})}
+}
+
+function marcar(){
+  document.querySelector('p.on')?.classList.remove('on');
+  const p=$('texto').children[i];
+  if(!p)return;
+  p.classList.add('on');p.scrollIntoView({block:'center'});
+  $('prog').value=i;
+}
+
+function falar(){
+  const minha=++vez;
+  fala.cancel();
+  const u=new SpeechSynthesisUtterance(partes[i]);
+  const v=fala.getVoices().find(v=>v.name===$('voz').value);
+  if(v){u.voice=v;u.lang=v.lang}else u.lang='pt-BR';
+  u.rate=+$('vel').value;
+  u.onend=()=>{
+    if(minha!==vez||!tocando)return;
+    if(i<partes.length-1){i++;marcar();guardarPos();falar()}else parar();
+  };
+  u.onerror=e=>{
+    if(minha!==vez||e.error==='interrupted'||e.error==='canceled')return;
+    parar();$('aviso').textContent='A voz não funcionou. Abra no Chrome ou Safari e tente de novo.';
+  };
+  fala.speak(u);
+}
+function parar(){tocando=false;vez++;fala?.cancel();$('play').textContent='▶ Ouvir'}
+function ir(n){
+  if(!partes.length)return;
+  i=Math.max(0,Math.min(n,partes.length-1));marcar();guardarPos();
+  if(tocando)falar();
+}
+$('play').onclick=()=>{
+  if(!fala){$('aviso').textContent='Este navegador não tem voz. Abra no Chrome ou Safari.';return}
+  if(!partes.length){$('aviso').textContent='Abra um livro ou cole um texto primeiro.';return}
+  if(tocando)return parar();
+  tocando=true;parent.document.getElementById('som')?.pause();$('play').textContent='⏸ Pausar';falar();
+};
+$('ant').onclick=()=>ir(i-1);
+$('prox').onclick=()=>ir(i+1);
+$('prog').oninput=e=>ir(+e.target.value);
+$('vel').onchange=$('voz').onchange=()=>{if(tocando)falar()};
+
+function vozes(){
+  const todas=fala.getVoices();
+  const pt=todas.filter(v=>v.lang.toLowerCase().startsWith('pt'));
+  const atual=$('voz').value;
+  $('voz').replaceChildren(...(pt.length?pt:todas).map(v=>new Option(v.name,v.name)));
+  if(atual)$('voz').value=atual;
+}
+if(fala){vozes();fala.onvoiceschanged=vozes}
+
+async function lerEpub(f){
+  const zip=await JSZip.loadAsync(f);
+  const xml=async c=>new DOMParser().parseFromString(await zip.file(c).async('string'),'application/xml');
+  const opf=(await xml('META-INF/container.xml')).querySelector('rootfile').getAttribute('full-path');
+  const doc=await xml(opf),base=opf.slice(0,opf.lastIndexOf('/')+1);
+  const itens={};
+  doc.querySelectorAll('manifest > item').forEach(x=>itens[x.getAttribute('id')]=x.getAttribute('href'));
+  let t='';
+  for(const r of doc.querySelectorAll('spine > itemref')){
+    const arq=zip.file(decodeURIComponent(base+itens[r.getAttribute('idref')]));
+    if(!arq)continue;
+    const h=new DOMParser().parseFromString(await arq.async('string'),'text/html');
+    h.querySelectorAll('p,h1,h2,h3,h4,li,div,br').forEach(e=>e.after('\n'));
+    t+=h.body.textContent+'\n';
+  }
+  return t;
+}
+async function lerPdf(f){
+  const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;
+  let t='';
+  for(let n=1;n<=pdf.numPages;n++){
+    $('aviso').textContent=`Lendo página ${n} de ${pdf.numPages}…`;
+    const c=await (await pdf.getPage(n)).getTextContent();
+    t+=c.items.map(x=>x.str+(x.hasEOL?' ':'')).join('')+'\n';
+  }
+  return t;
+}
+$('arq').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  $('aviso').textContent='Abrindo o livro…';
+  try{
+    const n=f.name.toLowerCase();
+    const t=n.endsWith('.epub')?await lerEpub(f):n.endsWith('.pdf')?await lerPdf(f):await f.text();
+    mostrar(f.name.replace(/\.\w+$/,''),t);
+  }catch(x){$('aviso').textContent='Não consegui abrir. Tente outro arquivo EPUB, PDF ou TXT (sem proteção).'}
+  e.target.value='';
+};
+$('usar').onclick=()=>{const t=$('colado').value;if(t.trim())mostrar('Meu texto',t)};
+const letra=d=>{tam=Math.max(.9,Math.min(1.8,tam+d));$('texto').style.fontSize=tam+'rem'};
+$('menos').onclick=()=>letra(-.1);
+$('mais').onclick=()=>letra(.1);
+addEventListener('pagehide',parar);
+
+banco('readonly',s=>s.get('livro')).then(l=>{
+  if(!l||partes.length)return;
+  let p=0;try{p=+localStorage.getItem('pos')||0}catch(e){}
+  mostrar(l.titulo,l.texto,p,false);
+}).catch(()=>{});
+</script>
+</body>
+</html>

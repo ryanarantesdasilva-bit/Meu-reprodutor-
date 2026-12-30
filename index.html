@@ -33,9 +33,16 @@ footer button{background:var(--bg)}
 #tempo{width:100%;accent-color:var(--ac)}
 #nome{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700}
 #rel{color:var(--mu);font-size:.85rem}
+nav{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;gap:8px;background:var(--bg);padding:calc(6px + env(safe-area-inset-top)) 16px 6px}
+nav button{flex:1;height:44px;padding:0}
+#livros{position:fixed;left:0;top:calc(56px + env(safe-area-inset-top));width:100%;height:calc(100% - 56px - env(safe-area-inset-top));border:0;background:#14161f;z-index:4}
+#livros[hidden]{display:block;visibility:hidden}
+main{padding-top:calc(72px + env(safe-area-inset-top))!important}
 </style>
 </head>
 <body>
+<nav><button id="abaM" class="ativo">🎵 Músicas</button><button id="abaL">📖 Livros</button></nav>
+<iframe id="livros" src="livros.html" title="Leitor de livros" hidden></iframe>
 <main>
 <h1>Reprodutor do Ry!</h1>
 <label class="add">Adicionar músicas<input type="file" id="arq" accept="audio/*" multiple></label>
@@ -147,6 +154,10 @@ if('mediaSession' in navigator){
   s.setActionHandler('previoustrack',()=>pular(-1));
   s.setActionHandler('nexttrack',()=>pular(1));
 }
+const aba=l=>{$('livros').hidden=!l;$('abaL').classList.toggle('ativo',l);$('abaM').classList.toggle('ativo',!l)};
+$('abaM').onclick=()=>aba(false);
+$('abaL').onclick=()=>aba(true);
+som.addEventListener('play',()=>$('livros').contentWindow.parar?.());
 abrir().then(d=>{db=d;navigator.storage?.persist?.();return carregar()})
   .catch(()=>$('aviso').textContent='Este modo de abrir não deixa salvar. Use o link do app no Chrome.');
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
