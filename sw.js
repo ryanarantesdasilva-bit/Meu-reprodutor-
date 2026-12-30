@@ -1,5 +1,5 @@
 // Deixa o app abrir sem internet. Ao publicar uma versão nova, troque o número abaixo.
-const CACHE = "ry-player-v6";
+const CACHE = "ry-player-v8";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable.png", "./livros.html", "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js", "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js", "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"];
 
 self.addEventListener("install", (e) => {

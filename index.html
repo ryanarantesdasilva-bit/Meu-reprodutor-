@@ -50,6 +50,7 @@ small{color:var(--mu)}
 <iframe id="livros" src="livros.html" title="Leitor de livros" hidden></iframe>
 <main>
 <div class="barra"><input type="search" id="busca" placeholder="Buscar"><label class="add">+ Adicionar<input type="file" id="arq" accept="audio/*" multiple></label></div>
+<p><button id="capas">🖼 Buscar capas</button></p>
 <p id="aviso" role="status"></p>
 <div id="lista"></div>
 </main>
@@ -60,7 +61,7 @@ small{color:var(--mu)}
 <div><h2 id="nome2"></h2><small id="artista2"></small></div>
 <div><input type="range" id="tempo" value="0" max="100" aria-label="Posição da música"><small id="rel">0:00 / 0:00</small></div>
 <div class="ctl"><button id="alea" aria-label="Aleatório">🔀</button><button id="ant" aria-label="Anterior">⏮</button><button id="play2" aria-label="Tocar ou pausar">▶</button><button id="prox" aria-label="Próxima">⏭</button><button id="rep" aria-label="Repetir">🔁</button></div>
-<div><button id="fav">♡ Favoritar</button> <button id="apagar">Remover</button></div>
+<div><button id="fav">♡ Favoritar</button> <label class="add">Escolher capa<input type="file" id="img" accept="image/*" hidden></label> <button id="apagar">Remover</button></div>
 </div>
 <audio id="som"></audio>
 <script>
@@ -112,7 +113,17 @@ function mostrarAtual(){
 }
 function etiquetas(buf){
   const u=new Uint8Array(buf),r={};
-  if(String.fromCharCode(u[0],u[1],u[2])!=='ID3'||u[3]<3)return r;
+  if(String.fromCharCode(u[0],u[1],u[2])!=='ID3'||u[3]<3){
+    // M4A/MP4: a capa fica no bloco "covr"
+    for(let p=4;p+20<u.length;p++){
+      if(u[p]===99&&u[p+1]===111&&u[p+2]===118&&u[p+3]===114&&u[p+8]===100&&u[p+9]===97){
+        const n=new DataView(buf).getUint32(p+4);
+        r.capa=new Blob([u.slice(p+20,p+4+n)],{type:u[p+20]===137?'image/png':'image/jpeg'});
+        break;
+      }
+    }
+    return r;
+  }
   const num=(p,k)=>u[p]*k**3+u[p+1]*k**2+u[p+2]*k+u[p+3];
   const fim=Math.min(u.length,10+num(6,128));
   for(let p=10;p+10<fim;){
@@ -206,7 +217,55 @@ $('apagar').onclick=async()=>{
 };
 mostrarAtual();
 som.addEventListener('play',()=>$('livros').contentWindow.parar?.());
-abrir().then(d=>{db=d;navigator.storage?.persist?.();return carregar()})
+
+const salvar=async m=>{
+  capas.delete(m.id);await transacao('readwrite',l=>{l.put(m)});
+};
+$('img').onchange=async e=>{
+  const f=e.target.files[0],m=musicas.find(m=>m.id===atual);if(!f||!m)return;
+  m.capa=f;await salvar(m);mostrarAtual();desenhar();e.target.value='';
+};
+const procurar=termo=>new Promise((ok,no)=>{
+  const nome='cb'+Date.now(),sc=document.createElement('script');
+  const limpar=()=>{clearTimeout(t);sc.remove();window[nome]=()=>{}};
+  const t=setTimeout(()=>{limpar();no()},8000);
+  window[nome]=r=>{limpar();ok(r.results[0])};
+  sc.onerror=()=>{limpar();no()};
+  sc.src='https://itunes.apple.com/search?media=music&limit=1&country=BR&callback='+nome+'&term='+encodeURIComponent(termo);
+  document.head.append(sc);
+});
+$('capas').onclick=async()=>{
+  const sem=musicas.filter(m=>!m.capa);let achou=0,erro=0;
+  $('capas').disabled=true;
+  for(const [n,m] of sem.entries()){
+    $('aviso').textContent=`Buscando capa ${n+1} de ${sem.length}…`;
+    try{
+      const limpo=m.nome.replace(/\(.*?\)|\[.*?\]|_|official|video|oficial|clipe|lyrics|letra/gi,' ').trim();
+      const r=await procurar(limpo);
+      if(r){
+        const resp=await fetch(r.artworkUrl100.replace('100x100','400x400'));
+        if(!resp.ok)throw 0;
+        m.capa=await resp.blob();m.artista=m.artista||r.artistName;await salvar(m);achou++;
+      }
+    }catch(x){erro++}
+    await new Promise(f=>setTimeout(f,3000));
+  }
+  await carregar();mostrarAtual();$('capas').disabled=false;
+  $('aviso').textContent=erro&&!achou?'Não consegui buscar. Confira a internet.':`${achou} de ${sem.length} capas encontradas.`;
+};
+async function lerCapas(){
+  let n=0;
+  for(const m of musicas.filter(m=>!m.capa&&!m.lido)){
+    try{
+      const e=etiquetas(await transacao('readonly',(l,a)=>a.get(m.id)));
+      m.capa=e.capa;m.artista=m.artista||e.TPE1||'';
+    }catch(x){}
+    m.lido=true;await salvar(m);
+    if(m.capa&&++n%4===0)desenhar();
+  }
+  desenhar();mostrarAtual();
+}
+abrir().then(async d=>{db=d;navigator.storage?.persist?.();await carregar();await lerCapas()})
   .catch(()=>$('aviso').textContent='Este modo de abrir não deixa salvar. Use o link do app no Chrome.');
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
 </script>
