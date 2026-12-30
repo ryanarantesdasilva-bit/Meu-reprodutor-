@@ -43,13 +43,36 @@ small{color:var(--mu)}
 .ctl button{width:58px;height:58px;padding:0}
 #cheio #play2{background:var(--ac)}
 .ctl .ativo{color:var(--ac);outline:2px solid var(--ac)}
+/* visual */
+:root{--top:calc(118px + env(safe-area-inset-top))}
+body{background:radial-gradient(120% 50% at 50% 0,color-mix(in srgb,var(--ac) 28%,var(--bg)),var(--bg)) fixed var(--bg)}
+header{position:fixed;top:0;left:0;right:0;z-index:6;display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 16px 0;height:calc(58px + env(safe-area-inset-top));background:var(--bg)}
+header b{font-size:1.35rem}
+nav{top:calc(58px + env(safe-area-inset-top));padding:8px 16px}
+nav .ativo,.add,#cheio #play2{background:var(--ac);color:#0b0b0d}
+.capa{background:linear-gradient(140deg,var(--ac),#1b1c20);box-shadow:0 8px 20px #0007}
+#mini{background:color-mix(in srgb,var(--ac) 30%,#14151a);box-shadow:0 8px 24px #000a}
+#tempo{accent-color:var(--ac)}
+#cheio{background:linear-gradient(color-mix(in srgb,var(--ac) 40%,var(--bg)),var(--bg) 70%);gap:10px}
+#grande .capa{width:min(100%,38vh)}
+#cheio h2{margin:0 0 4px;font-size:1.15rem}
+.ctl button{width:54px;height:54px}
+#cheio #play2{width:68px;height:68px}
+#entrada{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity .5s,visibility .5s}
+#entrada.sai{opacity:0;visibility:hidden}
+#disco{width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,var(--bg) 0 6px,var(--ac) 7px 46px,transparent 47px),repeating-radial-gradient(circle,#15171f 0 3px,#262a36 4px 5px);animation:gira 4s linear infinite;box-shadow:0 0 60px color-mix(in srgb,var(--ac) 45%,transparent)}
+@keyframes gira{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#disco{animation:none}}
 </style>
 </head>
 <body>
+<div id="entrada"><div id="disco"></div><h1>Reprodutor do Ry!</h1><small>Suas músicas, sem internet</small></div>
+<header><b>Reprodutor do Ry!</b><button id="cor" aria-label="Trocar cor">🎨 Cor</button></header>
 <nav><button id="abaM" class="ativo">Músicas</button><button id="abaF">Favoritas</button><button id="abaL">Livros</button></nav>
 <iframe id="livros" src="livros.html" title="Leitor de livros" hidden></iframe>
 <main>
 <div class="barra"><input type="search" id="busca" placeholder="Buscar"><label class="add">+ Adicionar<input type="file" id="arq" accept="audio/*" multiple></label></div>
+<p id="dica"><small>Para passar todas: toque em + Adicionar, segure uma música, abra ⋮ e escolha <b>Selecionar tudo</b>.</small></p>
 <p><button id="capas">🖼 Buscar capas</button></p>
 <p id="aviso" role="status"></p>
 <div id="lista"></div>
@@ -99,16 +122,21 @@ function desenhar(){
   $('lista').replaceChildren(...ver.map(m=>{
     const d=el('div',''),t=el('button','');
     d.className=m.id===atual?'card on':'card';
-    t.append(capa(m),el('b',m.nome),el('small',m.artista||'Artista desconhecido'));
+    t.append(capa(m),el('b',info(m)[0]),el('small',info(m)[1]));
     t.onclick=()=>tocar(m.id);d.append(t);return d;
   }));
   $('aviso').textContent=ver.length?'':soFav?'Toque na música que está tocando e use ♡ Favoritar.':'Toque em + Adicionar para escolher suas músicas.';
 }
+function info(m){
+  const n=m.nome.replace(/\((?:official|m4a|mp3|video|clipe)[^)]*\)|\[[^\]]*\]/gi,'').trim()||m.nome;
+  const p=n.split(' - ');
+  return p.length>1&&!m.artista?[p.slice(1).join(' - '),p[0]]:[n,m.artista||'Artista desconhecido'];
+}
 function mostrarAtual(){
   const m=musicas.find(m=>m.id===atual);
   $('miniCapa').replaceChildren(capa(m));$('grande').replaceChildren(capa(m));
-  $('nome').textContent=$('nome2').textContent=m?m.nome:'Nenhuma música';
-  $('artista').textContent=$('artista2').textContent=m?m.artista||'Artista desconhecido':'Toque em uma para ouvir';
+  $('nome').textContent=$('nome2').textContent=m?info(m)[0]:'Nenhuma música';
+  $('artista').textContent=$('artista2').textContent=m?info(m)[1]:'Toque em uma para ouvir';
   $('fav').textContent=m&&m.fav?'♥ Favorita':'♡ Favoritar';
 }
 function etiquetas(buf){
@@ -142,13 +170,17 @@ function etiquetas(buf){
 }
 $('arq').onchange=async e=>{
   const arquivos=[...e.target.files]; let falhas=0;
+  const ja=new Set(musicas.map(m=>m.arquivo||m.nome));
   for(const [n,f] of arquivos.entries()){
+    const base=f.name.replace(/\.\w+$/,'');
+    if(ja.has(f.name)||ja.has(base))continue;
+    ja.add(f.name);
     $('aviso').textContent=`Salvando ${n+1} de ${arquivos.length}…`;
     try{
       const dados=await f.arrayBuffer();
       let e2={};try{e2=etiquetas(dados)}catch(x){}
       await transacao('readwrite',(l,a)=>{
-        l.add({nome:e2.TIT2||f.name.replace(/\.\w+$/,''),artista:e2.TPE1||'',capa:e2.capa,tipo:f.type||'audio/mpeg'}).onsuccess=ev=>a.put(dados,ev.target.result);
+        l.add({arquivo:f.name,nome:e2.TIT2||f.name.replace(/\.\w+$/,''),artista:e2.TPE1||'',capa:e2.capa,tipo:f.type||'audio/mpeg'}).onsuccess=ev=>a.put(dados,ev.target.result);
       });
     }catch(x){falhas++}
   }
@@ -265,6 +297,18 @@ async function lerCapas(){
   }
   desenhar();mostrarAtual();
 }
+const cores=['#2793ff','#ffb454','#ff6fae','#3ddc97','#b48cff','#ff5c5c'];
+let cor=0;try{cor=+localStorage.getItem('cor')||0}catch(e){}
+function pintar(){
+  const c=cores[cor%cores.length];
+  document.documentElement.style.setProperty('--ac',c);
+  $('livros').contentDocument?.documentElement.style.setProperty('--ac',c);
+}
+$('cor').onclick=()=>{cor=(cor+1)%cores.length;pintar();try{localStorage.setItem('cor',cor)}catch(e){}};
+$('livros').addEventListener('load',pintar);
+pintar();
+const entrar=()=>$('entrada').classList.add('sai');
+$('entrada').onclick=entrar;setTimeout(entrar,1800);
 abrir().then(async d=>{db=d;navigator.storage?.persist?.();await carregar();await lerCapas()})
   .catch(()=>$('aviso').textContent='Este modo de abrir não deixa salvar. Use o link do app no Chrome.');
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
